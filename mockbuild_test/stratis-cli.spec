@@ -7,11 +7,13 @@ License:        Apache-2.0
 URL:            https://github.com/stratis-storage/stratis-cli
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 
+# Store __pythondist_requires original command so that it can be invoked by a wrapper
+# script after the stratis-cli source has been made available.
+%global __stratis_cli_pythondist_requires_orig %{__pythondist_requires}
+%global __pythondist_requires %{_builddir}/find-requires-stratis-cli
+
 BuildRequires:  python3-devel
 BuildRequires:  %{_bindir}/a2x
-
-# Require the version of stratisd that supports a compatible D-Bus interface
-Requires:       (stratisd >= VS with stratisd < 4.0.0)
 
 # Exclude the same arches for stratis-cli as are excluded for stratisd
 %if 0%{?rhel}
@@ -24,6 +26,15 @@ Stratis-cli test build.  This package should not be used in production
 
 %prep
 %autosetup
+
+# Modify __pythondist_requires so that it adds stratisd to the auto-generated list of
+# Python dependencies.
+cat > %{__pythondist_requires} <<'FIND_REQUIRES_EOF'
+#!/bin/sh
+%{__stratis_cli_pythondist_requires_orig} "$@"
+FIND_REQUIRES_EOF
+echo "(stratisd >= $(python3 -c "import sys; ns = {}; exec(open('src/stratis_cli/_version.py').read(), ns); print(ns['minimum_stratisd_version'])") with stratisd < 4.0.0)" >> %{__pythondist_requires}
+chmod +x %{__pythondist_requires}
 
 %generate_buildrequires
 %pyproject_buildrequires
